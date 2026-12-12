@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Financial Threat Monitor</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script defer src="/dashboard.js"></script>
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="#home"><span class="brand-icon" aria-hidden="true">&#10003;</span><span>Financial Threat Monitor</span></a>
+    <nav aria-label="Primary navigation">
+      <a href="#home">Home</a>
+      <a href="#overview">Dashboard</a>
+      <a href="#gmail">Gmail review</a>
+      <a href="#events">Incidents</a>
+      <a href="#models">Models</a>
+      <a class="report top-report" href="/methodology.pdf" target="_blank" rel="noopener">Report</a>
+    </nav>
+    <span class="analyst-role">Security analyst workspace</span>
+  </div>
+  <aside class="sidebar">
+    <nav aria-label="Analyst tools">
+      <a href="#overview">Overview</a>
+      <a href="#gmail">Gmail review</a>
+      <a href="#activity">Security events</a>
+      <a href="#events">Cases &amp; alerts</a>
+      <a href="#models">Model evaluation</a>
+      <a href="#workflow">Detection workflow</a>
+    </nav>
+    <a class="report" href="/methodology.pdf" target="_blank" rel="noopener">Methodology report <span>PDF</span></a>
+  </aside>
+  <main>
+    <header><h1 id="title">Detection overview</h1><button id="refresh" type="button">Refresh data</button></header>
+    <p id="status" role="status">Loading project data…</p>
+    <div id="content"></div>
+  </main>
+</body>
+</html>
