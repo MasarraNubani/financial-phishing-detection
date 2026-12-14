@@ -5,12 +5,10 @@ import joblib
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 MODEL_DIR = BASE_DIR / "models" / "email_grouped"
-model = joblib.load(MODEL_DIR / "email_xgboost_model.joblib")
-THRESHOLD = 0.4909554421901703
-
-vectorizer = joblib.load(
-    MODEL_DIR / "email_tfidf_vectorizer.joblib"
-)
+artifact = joblib.load(MODEL_DIR / "email_balanced_xgboost.joblib")
+model = artifact["model"]
+THRESHOLD = artifact["threshold"]
+vectorizer = artifact["vectorizer"]
 
 
 def predict_email(email_text):
@@ -27,7 +25,7 @@ def predict_email(email_text):
 
     return {
         "event_type": "EMAIL_SECURITY_EVENT",
-        "detector": "XGBoost_Email",
+        "detector": artifact["model_name"],
         "prediction": "PHISHING" if prediction == 1 else "SAFE",
         "phishing_probability": round(phishing_probability, 4),
         "threshold": THRESHOLD

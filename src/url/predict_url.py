@@ -22,7 +22,7 @@ MODEL_PATH = (
 )
 
 THRESHOLD = 0.7365750074386597
-DEPLOYED_MODEL_PATH = PROJECT_ROOT / "models" / "url_expansion" / "url_xgboost_v2.joblib"
+DEPLOYED_MODEL_PATH = PROJECT_ROOT / "models" / "url_only" / "url_balanced_phiusiil_xgboost.joblib"
 
 _model = None
 

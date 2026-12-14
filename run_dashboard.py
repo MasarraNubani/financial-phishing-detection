@@ -32,7 +32,7 @@ def dashboard_data():
     return {
         "evaluation": read_json(REPORTS / "evaluation_results.json", {}),
         "comparison": read_json(REPORTS / "classifier_comparison.json", []),
-        "url_followup": read_json(REPORTS / "url_recall_followup.json", {}),
+        "deployed_metrics": read_json(REPORTS / "deployed_balanced_metrics.json", {}),
         "gmail": read_json(RUNTIME / "gmail_dashboard.json", None),
         "report": REPORT.is_file(),
         "events": read_rows("unified_events.db", """
@@ -63,7 +63,7 @@ def dashboard_data():
                        json_extract(event_data, '$.ml_probability') AS score,
                        json_extract(event_data, '$.severity') AS severity,
                        json_extract(event_data, '$.ml_prediction') AS prediction,
-                       CASE WHEN event_type = 'url'
+                       CASE WHEN event_type IN ('email', 'url')
                             THEN json_extract(event_data, '$.details.model') END AS model_version
                 FROM security_events
             ), children AS (

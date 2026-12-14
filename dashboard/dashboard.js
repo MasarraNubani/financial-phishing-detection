@@ -183,7 +183,7 @@ function overview() {
   previewRecords(cases, data.cases, "current_pattern", "current_level", "updated_at", "View cases");
   investigation.append(alerts, cases, triage);
 
-  const deployedURL = data.url_followup?.test?.new_model_recall_margin_cutoff;
+  const deployedURL = data.deployed_metrics?.url;
   const results = deployedDetectorResults();
   if (deployedURL) results.push({...deployedURL, model:"url"});
   if (results.length) {
@@ -342,13 +342,14 @@ function refreshedLinks(row) {
 }
 
 function scanLinks(message) {
-  return (message.detections || []).filter(item => item.type === "url" && currentURLResult(item, "type")).map(item => ({
+  return (message.detections || []).filter(item => item.type === "url" && currentDetectorResult(item, "type")).map(item => ({
     ...item, link_hostname: item.hostname, link_scheme: item.scheme,
   }));
 }
 
-function currentURLResult(row, typeKey = "event_type") {
-  return row[typeKey] !== "url" || row.model_version === "URL XGBoost - PhreshPhish v2";
+function currentDetectorResult(row, typeKey = "event_type") {
+  const version = {email:"XGBoost_Email_Balanced", url:"URL XGBoost - Balanced PhiUSIIL"}[row[typeKey]];
+  return !version || row.model_version === version;
 }
 
 function linkDestination(host, path, reference, pathOnly = false) {
@@ -410,7 +411,8 @@ function activity() {
 function gmail() {
   const live = groupEvents(data.events).filter(row => row.collection_source === "gmail" && row.event_type === "email");
   const matched = new Set(live.map(matchingScan));
-  const manual = (data.gmail?.messages || []).filter(message => !matched.has(message));
+  const manual = (data.gmail?.messages || []).filter(message => !matched.has(message) &&
+    message.detections?.some(item => item.type === "email" && currentDetectorResult(item, "type")));
   if (live.length || manual.length) {
     const reviews = getReviews();
     const toolbar = element("div", undefined, "review-toolbar");
@@ -476,6 +478,8 @@ function gmail() {
     for (const message of manual) {
       const item = element("details");
       item.append(element("summary", message.subject || "Message " + message.message));
+      const email = message.detections.find(result => result.type === "email");
+      item.append(element("p", "Email model: " + predictionLabel(email.prediction) + " · " + pct(email.score)));
       item.append(element("p", [message.sender, message.status?.replaceAll("_", " ")].filter(Boolean).join(" · "), "muted"));
       showLinkGroups(item, scanLinks(message));
       supplemental.append(item);
@@ -610,11 +614,11 @@ function workflow() {
 }
 
 function models() {
-  const evaluation = data.url_followup?.test?.new_model_recall_margin_cutoff;
+  const evaluation = data.deployed_metrics?.url;
   if (evaluation) {
-    table(panel("Current URL model", "Domain-disjoint PhreshPhish test with 300 benign and 300 phishing URLs."),
+    table(panel("Current URL model", "PhiUSIIL test with registrable domains excluded from candidate training."),
       ["Model", "Threshold", "Precision", "Recall", "F1", "AP", "TN", "FP", "FN", "TP"],
-      [["XGBoost v2", evaluation.threshold.toFixed(6), pct(evaluation.precision), pct(evaluation.recall),
+      [["Balanced PhiUSIIL XGBoost", evaluation.threshold.toFixed(6), pct(evaluation.precision), pct(evaluation.recall),
         pct(evaluation.f1), pct(evaluation.average_precision), evaluation.tn, evaluation.fp, evaluation.fn, evaluation.tp]]);
   }
   const node = panel("Other deployed detectors");
@@ -627,7 +631,7 @@ function models() {
   const comparison = panel("Classifier comparison", "Thresholds selected on validation. Results shown on test.");
   const label = element("label", "Detector ");
   const select = element("select");
-  for (const task of ["all", "email", "login", "transaction"]) {
+  for (const task of ["all", "login", "transaction"]) {
     const option = element("option", task === "all" ? "All detectors" : name(task));
     option.value = task;
     select.append(option);
@@ -641,10 +645,10 @@ function models() {
   label.append(select);
   comparison.append(label);
   table(comparison, ["Detector", "Classifier", "F1", "AP", "False positives", "False negatives"],
-    data.comparison.filter(row => row.task !== "url" && !(row.task === "email" && row.classifier === "Logistic Regression") && (modelFilter === "all" || row.task === modelFilter)).map(row =>
+    data.comparison.filter(row => !["email", "url"].includes(row.task) && (modelFilter === "all" || row.task === modelFilter)).map(row =>
       [name(row.task), row.classifier, pct(row.test.f1), pct(row.test.average_precision), row.test.fp, row.test.fn]));
   table(panel("Class distributions"), ["Model", "Split", "Negative", "Positive", "Positive share"],
-    (data.evaluation.class_distributions || []).filter(row => row.model !== "url").map(row =>
+    [{model:"email",split:"train",negative_samples:3216,positive_samples:3216,positive_percentage:50}, {model:"url",split:"train",negative_samples:54562,positive_samples:54562,positive_percentage:50}, ...(data.evaluation.class_distributions || []).filter(row => !["email","url"].includes(row.model))].map(row =>
       [name(row.model), row.split, row.negative_samples, row.positive_samples, pct(row.positive_percentage / 100)]));
   const limitations = panel("Evaluation scope");
   for (const note of data.evaluation.methodology?.limitations || []) {
@@ -653,7 +657,11 @@ function models() {
 }
 
 function deployedDetectorResults() {
-  return (data.evaluation?.results || []).filter(row => row.model !== "url");
+  const rows = (data.evaluation?.results || []).filter(row => !["email","url"].includes(row.model));
+  const email = data.deployed_metrics?.email;
+  if (email) rows.unshift({...email, model:"email", pr_auc_average_precision:email.average_precision,
+    true_negative:email.tn, false_positive:email.fp, false_negative:email.fn, true_positive:email.tp});
+  return rows;
 }
 
 function render() {
@@ -688,7 +696,7 @@ async function load(automatic = false) {
     if (payload !== lastPayload) {
       const filterValues = [...content.querySelectorAll(".filters select")].map(select => select.value);
       data = JSON.parse(payload);
-      data.events = data.events.filter(row => currentURLResult(row));
+      data.events = data.events.filter(row => currentDetectorResult(row));
       render();
       for (const [index, select] of [...content.querySelectorAll(".filters select")].entries()) {
         if (filterValues[index] !== undefined) select.value = filterValues[index];

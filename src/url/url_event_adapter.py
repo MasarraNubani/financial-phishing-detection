@@ -15,7 +15,7 @@ def create_url_event(user_id, url, timestamp=None):
     return create_security_event(
         user_id=user_id,
         event_type="url",
-        source="XGBoost_URL_PhreshPhish_v2",
+        source="XGBoost_URL_Balanced_PhiUSIIL",
         ml_prediction=ml_prediction,
         ml_probability=result["phishing_probability"],
         timestamp=timestamp,
