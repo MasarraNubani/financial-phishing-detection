@@ -348,7 +348,7 @@ function scanLinks(message) {
 }
 
 function currentDetectorResult(row, typeKey = "event_type") {
-  const version = {email:"XGBoost_Email_Balanced", url:"URL XGBoost - Balanced PhiUSIIL"}[row[typeKey]];
+  const version = {email:"XGBoost_Email_NewSplit", url:"URL XGBoost - PhiUSIIL New Split"}[row[typeKey]];
   return !version || row.model_version === version;
 }
 
@@ -648,7 +648,11 @@ function models() {
     data.comparison.filter(row => !["email", "url"].includes(row.task) && (modelFilter === "all" || row.task === modelFilter)).map(row =>
       [name(row.task), row.classifier, pct(row.test.f1), pct(row.test.average_precision), row.test.fp, row.test.fn]));
   table(panel("Class distributions"), ["Model", "Split", "Negative", "Positive", "Positive share"],
-    [{model:"email",split:"train",negative_samples:3216,positive_samples:3216,positive_percentage:50}, {model:"url",split:"train",negative_samples:54562,positive_samples:54562,positive_percentage:50}, ...(data.evaluation.class_distributions || []).filter(row => !["email","url"].includes(row.model))].map(row =>
+    [...Object.entries(data.deployed_metrics?.split_counts || {}).flatMap(([model, splits]) =>
+      Object.entries(splits).map(([split, counts]) => ({
+        model, split, negative_samples:counts.benign, positive_samples:counts.phishing,
+        positive_percentage:100 * counts.phishing / (counts.benign + counts.phishing),
+      }))), ...(data.evaluation.class_distributions || []).filter(row => !["email","url"].includes(row.model))].map(row =>
       [name(row.model), row.split, row.negative_samples, row.positive_samples, pct(row.positive_percentage / 100)]));
   const limitations = panel("Evaluation scope");
   for (const note of data.evaluation.methodology?.limitations || []) {

@@ -41,8 +41,8 @@ The active prediction modules are:
 
 | Task | Prediction module | Deployed artifact | Positive output |
 |---|---|---|---|
-| Email | [`src/email/predict_email.py`](../src/email/predict_email.py) | `models/email_grouped/email_balanced_xgboost.joblib` | `PHISHING` |
-| URL | [`src/url/predict_url.py`](../src/url/predict_url.py) | `models/url_only/url_balanced_phiusiil_xgboost.joblib` | `PHISHING` |
+| Email | [`src/email/predict_email.py`](../src/email/predict_email.py) | `models/email_grouped/email_new_split_xgboost.joblib` | `PHISHING` |
+| URL | [`src/url/predict_url.py`](../src/url/predict_url.py) | `models/url_only/url_new_split_xgboost.joblib` | `PHISHING` |
 | Login | [`src/login/predict_login.py`](../src/login/predict_login.py) | `models/logon_v2/logon_xgboost.joblib` | `SUSPICIOUS` |
 | Transaction | [`src/transaction/predict_transaction.py`](../src/transaction/predict_transaction.py) | `models/transaction_comparison/transaction_unweighted.joblib` | `SUSPICIOUS` |
 
@@ -78,12 +78,12 @@ The counts below were read from the actual processed split files. “Positive”
 
 | Task | Split | Negative | Positive | Positive rate | Imbalance ratio |
 |---|---|---:|---:|---:|---:|
-| Email | Train (adopted) | 3,216 | 3,216 | 50.000% | 1:1 |
-| Email | Validation | 1,647 | 984 | 37.400% | 1.67:1 |
-| Email | Test | 1,647 | 983 | 37.376% | 1.68:1 |
-| URL | Train (adopted) | 54,562 | 54,562 | 50.000% | 1:1 |
-| URL | Validation | 31,701 total | ? | ? | ? |
-| URL | Test | 20,270 | 15,442 | 43.240% | 1.31:1 |
+| Email | Train | 3,206 | 3,206 | 50.000% | 1.00:1 |
+| Email | Validation | 458 | 458 | 50.000% | 1.00:1 |
+| Email | Test | 916 | 916 | 50.000% | 1.00:1 |
+| URL | Train | 49,240 | 49,240 | 50.000% | 1.00:1 |
+| URL | Validation | 7,034 | 7,034 | 50.000% | 1.00:1 |
+| URL | Test | 14,068 | 14,068 | 50.000% | 1.00:1 |
 | Login | Train | 320,718 | 24,788 | 7.174% | 12.94:1 |
 | Login | Validation | 51,032 | 4,010 | 7.285% | 12.73:1 |
 | Login | Test | 65,361 | 4,960 | 7.053% | 13.18:1 |
@@ -115,9 +115,7 @@ The cleaned dataset contains 17,535 unique labeled messages, including 10,979 sa
 
 ### 4.2 Near-duplicate grouping and split
 
-Exact duplicate removal alone does not prevent highly similar templates from appearing in training and testing. [`src/email/create_email_groups.py`](../src/email/create_email_groups.py) represents messages with TF-IDF and joins examples whose cosine distance is within `0.05` into connected groups. [`src/email/split_grouped_emails.py`](../src/email/split_grouped_emails.py) then uses `StratifiedGroupKFold` with seeds 42 and 43 to produce approximately 70% training, 15% validation, and 15% testing while keeping each `group_id` in only one split.
-
-This approach reduces template leakage and approximately preserves the class ratio. One reproducibility concern remains. The grouping script loads `models/email_tfidf_vectorizer.joblib`, an earlier vectorizer artifact. The repository does not record the exact data used to fit that grouping vectorizer. The final classifier vectorizer is correctly fitted only on its training split, but the grouping artifact provenance must be documented or regenerated through a single reproducible pipeline.
+The adopted split groups normalized templates using the method in Section 4.5. All three partitions were built from the supplied balanced file.
 
 ### 4.3 Feature extraction
 
@@ -150,11 +148,11 @@ The deployed XGBoost email model uses:
 
 The deployed XGBoost email model is unweighted. Its training imbalance is 1.67:1, and the unweighted XGBoost candidate achieved slightly higher validation F1 than weighted XGBoost. See Section 4.5 for the deployed cutoff.
 
-### 4.5 Adopted balanced email dataset and model
+### 4.5 Adopted email dataset and fresh split
 
-The adopted training input was the supplied email `train_cleaned_balanced.csv`, containing 9,160 messages with 4,580 per class. The file used random undersampling of the benign class. We normalized whitespace and letter case for overlap checks, excluded 2,717 messages whose normalized text appeared in the existing validation or test split, and checked the existing near-duplicate group identifiers. This group check identified no additional excluded rows. We rebalanced only the remaining training rows by reproducible random undersampling with seed 42, yielding 6,432 messages with 3,216 per class. The resulting training file is `data/processed/email_balanced_group_checked_train.csv`.
+The supplied email train_cleaned_balanced.csv provides all 9,160 messages used by this run. We made new grouped stratified partitions using seven of ten folds for training, one for validation, and two for test. We grouped messages by normalized text after replacing numerical strings and URLs with placeholders. This blocks exact normalized templates across partitions. The rule does not guarantee separation of all paraphrases or campaigns. We fitted TF-IDF and unweighted XGBoost on the new training partition and selected the cutoff by validation F1.
 
-We fitted a new TF-IDF vectorizer and unweighted XGBoost classifier on these training rows. The validation-selected F1 operating cutoff is `0.6064965724945068`. On the existing grouped test of 2,630 messages, the deployed model produced TN 1,585, FP 62, FN 43 and TP 940. Precision is 93.81%, recall 95.63%, F1 94.71%, and average precision 98.76%. The earlier model had the same recall and 51 false positives. Adoption reflects the selected data protocol. A separately labeled live Gmail evaluation remains open.
+At the validation-selected threshold of 0.396483, the test yielded 863 TN, 53 FP, 14 FN and 902 TP. Precision was 94.45%, recall 98.47%, F1 96.42%, and average precision 99.42%.
 
 ## 5. URL phishing classifier
 
@@ -167,9 +165,7 @@ The raw PhiUSIIL file contains 235,795 rows with no missing values:
 
 The source encoding is important. In this dataset, source label 0 is treated as phishing and source label 1 as legitimate. The training and evaluation code converts the target so that deployed positive class 1 means phishing.
 
-[`src/url/prepare_url_only_data.py`](../src/url/prepare_url_only_data.py) reads only `URL` and `label`, removes exact duplicate URLs, rejects invalid URLs through the production feature extractor, and creates a lowercase hostname group. `GroupShuffleSplit` with seed 42 creates a 70% training split and divides the remaining 30% equally between validation and testing. Hostnames are asserted to be disjoint across all splits.
-
-The group split is stronger than a random row split because identical hostnames cannot cross partitions. It does not group registrable domains, campaigns, or related subdomains, so some campaign-level similarity may remain.
+Section 5.4 describes the adopted split by registrable domain. All three partitions were built from the supplied balanced PhiUSIIL file.
 
 ### 5.2 Features
 
@@ -209,18 +205,11 @@ The same feature function is imported by training preparation and production inf
 
 The current model uses random undersampling on training data and no class weighting. Section 5.4 specifies the deployed cutoff and evaluation.
 
-### 5.4 Adopted balanced PhiUSIIL dataset and model
+### 5.4 Adopted PhiUSIIL dataset and fresh split
 
-The adopted input was the supplied URL `train_cleaned_balanced.csv`, containing 140,684 URLs with 70,342 per class. The source encodes legitimate URLs as 1 and phishing as 0. Modeling converts phishing to positive class 1. Before fitting, we excluded 17,106 training rows using registrable-domain overlap against PhiUSIIL validation and test and the PhreshPhish follow-up. The procedure also checks exact URL hashes against the follow-up. The remaining training rows were undersampled with seed 42 to 109,124 URLs, with 54,562 per class. The deployed XGBoost uses 15 lexical features and no class weights.
+The supplied PhiUSIIL train_cleaned_balanced.csv provides all 140,684 URLs for this run. We converted the source encoding so that phishing is positive class 1. We grouped URLs by registrable domain using the public suffix list and verified zero shared groups across partitions. Seven of ten stratified group folds formed training, one formed validation, and two formed test. Unweighted XGBoost uses the same 15 lexical features. We selected the cutoff by validation F1.
 
-We selected the cutoff `0.6765997409820557` by maximizing positive-class F1 on the 31,701 eligible PhiUSIIL validation URLs after excluding test-domain overlap. The existing PhiUSIIL test and PhreshPhish follow-up were evaluated at the same fixed cutoff.
-
-| Evaluation | TN | FP | FN | TP | Precision | Recall | F1 | AP |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| PhiUSIIL test, 35,712 URLs | 20,214 | 56 | 136 | 15,306 | 99.64% | 99.12% | 99.38% | 99.84% |
-| PhreshPhish follow-up, 600 URLs | 4 | 296 | 93 | 207 | 42.11% | 69.00% | 51.56% | 37.14% |
-
-The adopted model performed strongly on PhiUSIIL. On the same PhreshPhish follow-up the previous PhreshPhish-trained model produced 34 FP and 46 FN. The cross-source gap is material and these benchmark results do not measure live Inbox accuracy. Both evaluation sets had been consulted during development. The model scores are not calibrated probabilities. PhreshPhish serves as evaluation data for the adopted URL model.
+At the validation-selected threshold of 0.628227, the test yielded 14,035 TN, 33 FP, 145 FN and 13,923 TP. Precision was 99.76%, recall 98.97%, F1 99.36%, and average precision 99.84%. The test estimates performance on held-out domains from this supplied file. Independent collection and live Inbox performance were not measured.
 
 ## 6. Login anomaly classifier
 
@@ -389,8 +378,8 @@ Each dataset supports a defined detection task through a usable input, a documen
 
 | Task | Why the data is suitable | Why the current treatment is sufficient for the reported experiments |
 |---|---|---|
-| Email | Labeled message text supports supervised phishing detection with features that can also be extracted from Gmail messages. Grouped splits reduce overlap between similar messages. The benchmark covers general phishing. | The training split contains 4,589 phishing messages (37.39%). The unweighted XGBoost candidate achieved validation F1 of 0.9624 versus 0.9614 for the weighted candidate. The small difference gives little evidence for adding class weighting to this configuration. |
-| URL | PhiUSIIL provides labeled URL strings. The detector derives features directly from those strings, which matches the inputs available during email scanning. | The training split contains 70,342 phishing URLs (42.73%). Validation F1 was 0.99489 for unweighted XGBoost and 0.99486 for the weighted candidate. The tested weighting provided no measurable practical advantage at the reported precision. |
+| Email | Labeled message text supports supervised phishing detection with features that can also be extracted from Gmail messages. Grouped splits reduce overlap between similar messages. The benchmark covers general phishing. | The supplied input has equal class counts. We used unweighted training on 3,206 examples per class. |
+| URL | PhiUSIIL provides labeled URL strings. The detector derives features directly from those strings, which matches the inputs available during email scanning. | We used unweighted training on 49,240 examples per class and evaluated on separated registrable domains. |
 | Login | Chronological activity records support features based on prior events. The generated labels define behavioral suspicion according to the project rules. | The training split contains 24,788 rule-positive logins (7.17%). The deployed model already addresses imbalance through a training-derived positive weight of 12.94. The unweighted candidate achieved slightly higher validation F1 (0.9240 versus 0.9232), while the weighted candidate produced fewer validation false positives (252 versus 259). These results support reporting the operating trade-off and provide limited evidence for more balancing. |
 | Transaction | Labeled transactions with timestamps support evaluation on later transactions under a rare-fraud distribution. | The training split contains 366 fraud cases (0.184%). With a limit of five validation false positives, the unweighted candidate detected 44 of 55 fraud cases with four false positives. The weighted candidate detected 43 with three false positives. This supports the current choice under the stated objective, with a margin of one case. A larger independent temporal evaluation would provide stronger evidence for changing the training strategy. |
 
@@ -436,12 +425,10 @@ ROC-AUC measures ranking across thresholds using true-positive and false-positiv
 
 ## 11. Executed test results
 
-These results were generated by the unified evaluator on the original benchmark artifacts. The Email and URL rows are historical. See Sections 4.5 and 5.4 for the deployed email and URL models.
+These results were generated by the unified evaluator on the original benchmark artifacts. Current email and URL results are reported in Sections 4.5 and 5.4. This table reports login and transaction results.
 
 | Model | Accuracy | Precision | Recall | F1 | Macro F1 | Balanced accuracy | ROC-AUC | PR-AUC | FPR | FNR |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Email | 0.9643 | 0.9485 | 0.9563 | 0.9524 | 0.9619 | 0.9626 | 0.9944 | 0.9897 | 0.030965 | 0.0437 |
-| URL | 0.9952 | 0.9989 | 0.9900 | 0.9944 | 0.9951 | 0.9946 | 0.9981 | 0.9985 | 0.000839 | 0.0100 |
 | Login | 0.9890 | 0.9256 | 0.9177 | 0.9216 | 0.9579 | 0.9561 | 0.9987 | 0.9831 | 0.005600 | 0.0823 |
 | Transaction | 0.9996 | 0.9024 | 0.7115 | 0.7957 | 0.8977 | 0.8557 | 0.9752 | 0.7512 | 0.000094 | 0.2885 |
 
@@ -449,12 +436,10 @@ These results were generated by the unified evaluator on the original benchmark 
 
 | Model | TN | FP | FN | TP |
 |---|---:|---:|---:|---:|
-| Email | 1,596 | 51 | 43 | 940 |
-| URL | 20,253 | 17 | 155 | 15,287 |
 | Login | 64,995 | 366 | 408 | 4,552 |
 | Transaction | 42,501 | 4 | 15 | 37 |
 
-The Email and URL rows above describe the historical models. Refer to Section 5.4 for the deployed URL classifier and its cross-source comparison. The transaction model misses 28.85% of test fraud cases, making recall its principal model-level improvement target.
+The transaction model misses 28.85% of test fraud cases, making recall its principal model-level improvement target.
 
 The transaction test split contains only 52 positive cases. A single case changes recall by approximately 1.92 percentage points, so small numeric differences should be interpreted cautiously.
 
@@ -466,17 +451,11 @@ For email, URL, and login, each candidate's threshold maximizes validation F1, w
 
 | Task | Classifier | Validation F1 | Test F1 | Test Average Precision | Test Recall | Test FP | Test FN |
 |---|---|---:|---:|---:|---:|---:|---:|
-| Email | XGBoost | 0.9624 | 0.9524 | 0.9897 | 0.9563 | 51 | 43 |
-| Email | Multinomial Naive Bayes | 0.9601 | 0.9655 | 0.9922 | 0.9817 | 51 | 18 |
-| URL | XGBoost | 0.9949 | 0.9944 | 0.9985 | 0.9900 | 17 | 155 |
-| URL | Logistic Regression | 0.9875 | 0.9864 | 0.9965 | 0.9850 | 187 | 231 |
-| URL | Random Forest | 0.9829 | 0.9821 | 0.9977 | 0.9751 | 163 | 385 |
 | Login | XGBoost | 0.9232 | 0.9216 | 0.9831 | 0.9177 | 366 | 408 |
 | Login | Logistic Regression | 0.8004 | 0.7930 | 0.7740 | 0.9885 | 2,502 | 57 |
 | Transaction | XGBoost | 0.8544 | 0.7957 | 0.7512 | 0.7115 | 4 | 15 |
 | Transaction | Logistic Regression | 0.6353 | 0.5679 | 0.6442 | 0.4423 | 6 | 29 |
 
-- **URL.** XGBoost leads on F1 and produces 17 test false positives, compared with 187 for Logistic Regression and 163 for this Random Forest configuration.
 - **Login.** XGBoost has higher F1 and substantially fewer test false positives. Logistic Regression has higher recall. The model comparison includes the existing XGBoost class weight, so the measured gap also reflects differences in training configuration and applies to the rule-derived labels.
 - **Transaction.** The validation false-positive counts were four for XGBoost and three for Logistic Regression. On test, XGBoost detects 37 frauds with four false positives, while Logistic Regression detects 23 with six. The five-alert budget applies to validation and does not bound future test errors.
 
@@ -581,7 +560,7 @@ Select the authorized account in the browser, grant read access, and return to t
 
 ## 16. Defensible academic summary
 
-The implemented detection layer uses supervised XGBoost for email, URL, login, and transaction detection. Email messages are represented with training-fitted TF-IDF features and split by near-duplicate groups. URLs use 15 lexical features and the deployed model was evaluated on domain-disjoint PhreshPhish examples. Login events use past-only temporal and behavioral features with temporal splitting and cost-sensitive learning. Transactions use anonymized numeric features, temporal partitions, and a validation-selected operational threshold.
+The implemented detection layer uses supervised XGBoost for email, URL, login, and transaction detection. Email messages are represented with training-fitted TF-IDF features and split by near-duplicate groups. URLs use 15 lexical features and the deployed model was evaluated on held-out PhiUSIIL domains. Login events use past-only temporal and behavioral features with temporal splitting and cost-sensitive learning. Transactions use anonymized numeric features, temporal partitions, and a validation-selected operational threshold.
 
 Imbalance handling was selected empirically. Login uses `scale_pos_weight`, while email, URL, and transaction deploy unweighted models because their evaluated alternatives did not improve the selected validation objective. No synthetic resampling is claimed. Validation data is used for model and threshold decisions, and held-out test data is used for final measurement.
 

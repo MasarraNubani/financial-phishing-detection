@@ -5,7 +5,7 @@ import joblib
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 MODEL_DIR = BASE_DIR / "models" / "email_grouped"
-artifact = joblib.load(MODEL_DIR / "email_balanced_xgboost.joblib")
+artifact = joblib.load(MODEL_DIR / "email_new_split_xgboost.joblib")
 model = artifact["model"]
 THRESHOLD = artifact["threshold"]
 vectorizer = artifact["vectorizer"]
